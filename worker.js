@@ -20,7 +20,7 @@ const RULES = {
   stampsPerCard: 12,
   giftAt: [6, 12],
   minAmount: 50,
-  giftKeys: { 6: 'coffret', 12: 'grand_format' },
+  giftKeys: { 6: 'dix_ml', 12: 'grand_format' },
 };
 
 const TIERS = [[800, 'Connaisseur'], [300, 'Initié'], [0, 'Passionné']];
@@ -112,7 +112,7 @@ async function checkCard(env, req) {
 
 /* ---------- Miroir vers Shopify ----------------------------------------- */
 
-const API = '2025-07';
+const API = '2026-10';
 
 async function shopify(env, query, variables) {
   if (!env.SHOPIFY_SHOP || !env.SHOPIFY_ADMIN_TOKEN) return null;
@@ -308,12 +308,12 @@ const routes = {
   async 'gift/claim'(env, body, req, db) {
     if (!await checkBoutique(env, req)) return fail(env, 'Console non authentifiée.', 401);
     const key = String(body.giftKey || '');
-    if (!['coffret', 'grand_format'].includes(key)) return fail(env, 'Cadeau inconnu.');
+    if (!['dix_ml', 'grand_format'].includes(key)) return fail(env, 'Cadeau inconnu.');
 
     const c = await byId(db, String(body.clientId || ''));
     if (!c) return fail(env, 'Client introuvable.', 404);
 
-    const need = key === 'coffret' ? 6 : RULES.stampsPerCard;
+    const need = key === 'dix_ml' ? 6 : RULES.stampsPerCard;
     if (c.stamps < need) return fail(env, `Il faut ${need} tampons pour ce cadeau.`);
 
     let claimed = {};
@@ -333,7 +333,7 @@ const routes = {
 
     await db.prepare(
       `INSERT INTO movements (id, client_id, delta, source, ref) VALUES (?, ?, 0, 'cadeau', ?)`)
-      .bind(uid(), c.id, key === 'coffret' ? 'Coffret à composer remis' : 'Grand format remis').run();
+      .bind(uid(), c.id, key === 'dix_ml' ? '10 ml offert remis' : 'Remise grand format accordée').run();
 
     const after = await byId(db, c.id);
     await mirror(env, after);
@@ -349,7 +349,7 @@ const routes = {
         "SELECT COUNT(*) AS n FROM movements WHERE delta > 0 AND at > datetime('now','-31 days')"),
       giftsPending: await one(
         `SELECT COUNT(*) AS n FROM clients
-          WHERE (stamps >= 6  AND json_extract(gifts_claimed,'$.coffret') IS NULL)
+          WHERE (stamps >= 6  AND json_extract(gifts_claimed,'$.dix_ml') IS NULL)
              OR (stamps >= 12 AND json_extract(gifts_claimed,'$.grand_format') IS NULL)`),
       active: await one(
         "SELECT COUNT(*) AS n FROM clients WHERE last_visit > datetime('now','-90 days')"),

@@ -88,14 +88,14 @@ function hook(order, secret = 'crochet-de-test') {
 
   r = await call('/api/stamp/add', { clientId: c.id, amount: 100 }, B);
   check('sixième tampon', r.body.client.stamps === 6);
-  check('coffret signalé', (r.body.gifts || []).some((g) => g.key === 'coffret'));
+  check('10 ml signalé', (r.body.gifts || []).some((g) => g.key === 'dix_ml'));
 
-  r = await call('/api/gift/claim', { clientId: c.id, giftKey: 'coffret' }, B);
-  check('coffret remis', r.body.ok === true && r.body.client.giftsClaimed.coffret);
-  r = await call('/api/gift/claim', { clientId: c.id, giftKey: 'coffret' }, B);
-  check('coffret non remis deux fois', r.body.ok === false);
+  r = await call('/api/gift/claim', { clientId: c.id, giftKey: 'dix_ml' }, B);
+  check('10 ml remis', r.body.ok === true && r.body.client.giftsClaimed.dix_ml);
+  r = await call('/api/gift/claim', { clientId: c.id, giftKey: 'dix_ml' }, B);
+  check('10 ml non remis deux fois', r.body.ok === false);
   r = await call('/api/gift/claim', { clientId: c.id, giftKey: 'grand_format' }, B);
-  check('grand format refusé avant 12 tampons', r.body.ok === false);
+  check('remise grand format refusée avant 12 tampons', r.body.ok === false);
 
   for (let i = 7; i <= 12; i++) await call('/api/stamp/add', { clientId: c.id, amount: 60 }, B);
   r = await call('/api/client/get', { cardNo: c.cardNo }, B);
@@ -104,7 +104,7 @@ function hook(order, secret = 'crochet-de-test') {
   check('ajout bloqué à carte pleine', r.body.ok === false);
 
   r = await call('/api/gift/claim', { clientId: c.id, giftKey: 'grand_format' }, B);
-  check('grand format remis', r.body.ok === true);
+  check('remise grand format accordée', r.body.ok === true);
   check('carte repartie à zéro', r.body.client.stamps === 0, r.body.client.stamps);
   check('un cycle comptabilisé', r.body.client.cycles === 1);
   check('cadeaux remis à zéro', Object.keys(r.body.client.giftsClaimed).length === 0);

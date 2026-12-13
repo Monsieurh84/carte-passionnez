@@ -808,8 +808,24 @@ window.CARTE_CONFIG = {
       return { ok: true, client: c };
     },
 
+    /** Ne garde que le jour et le mois d'une date de naissance. */
+    _jourMois(v) {
+      const t = String(v || '').trim();
+      if (!t) return '';
+      let k = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      let d, m;
+      if (k) { m = +k[2]; d = +k[3]; }
+      else {
+        k = t.match(/^(\d{1,2})[\/\-.](\d{1,2})/);
+        if (!k) return '';
+        d = +k[1]; m = +k[2];
+      }
+      if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return '';
+      return String(d).padStart(2, '0') + '/' + String(m).padStart(2, '0');
+    },
+
     /** Crée la fiche sans toucher à la session du client. */
-    _create({ firstName, lastName, email, phone, source }) {
+    _create({ firstName, lastName, email, phone, source, birthday }) {
       const s = dget();
       const p = normPhone(phone);
       if (!p) return { ok: false, error: 'Numéro de téléphone invalide.' };
@@ -817,7 +833,8 @@ window.CARTE_CONFIG = {
       const c = {
         id: uid('c'), cardNo: 'LP-' + String(++s.seq).padStart(5, '0'),
         firstName: firstName || '', lastName: lastName || '', phone: p, email: email || '',
-        stamps: 0, cycles: 0, giftsClaimed: {}, spent12m: 0, birthday: '',
+        stamps: 0, cycles: 0, giftsClaimed: {}, spent12m: 0,
+        birthday: this._jourMois(birthday),
         createdAt: todayISO(), lastVisit: null, source: source || 'app'
       };
       s.clients.push(c); dput(s);
@@ -854,8 +871,18 @@ window.CARTE_CONFIG = {
         c.phone.includes(needle.replace(/\D/g, '')));
     },
 
-    async createFromShop({ phone, firstName, lastName, email }) {
-      return this._create({ phone, firstName, lastName, email, source: 'boutique' });
+    async createFromShop({ phone, firstName, lastName, email, birthday }) {
+      return this._create({ phone, firstName, lastName, email, birthday, source: 'boutique' });
+    },
+
+    async setBirthday(clientId, birthday) {
+      const jm = this._jourMois(birthday);
+      if (!jm) return { ok: false, error: 'Date invalide.' };
+      const s = dget();
+      const c = s.clients.find(x => x.id === clientId);
+      if (!c) return { ok: false, error: 'Carte inconnue.' };
+      c.birthday = jm; dput(s);
+      return { ok: true, client: c };
     },
 
     async addStamp(clientId, { amount, ref, source } = {}) {
@@ -1048,6 +1075,11 @@ window.CARTE_CONFIG = {
 
     async createFromShop(payload) {
       const r = await this._post('client/create', payload);
+      return r.ok ? { ok: true, client: this._row(r.client) } : r;
+    },
+
+    async setBirthday(clientId, birthday) {
+      const r = await this._post('client/birthday', { clientId, birthday });
       return r.ok ? { ok: true, client: this._row(r.client) } : r;
     },
 
@@ -1245,6 +1277,28 @@ window.CARTE_CONFIG = {
 
   const CL = { tab: 'carte', client: null, pop: false };
 
+  /* Demande la date de naissance au client, une seule fois. */
+  function demanderAnniversaire(c) {
+    sheet('<h3>Votre date de naissance</h3>'
+      + '<p class="hint">Pour vous offrir −10 % le jour J. On ne garde que le jour et le mois.</p>'
+      + '<label for="bd2">Date de naissance</label><input id="bd2" type="date" autocomplete="bday">'
+      + '<div class="btns two mt" style="margin:14px 0 0">'
+      + '<button class="btn car" id="bdok">Enregistrer</button>'
+      + '<button class="btn ghost" id="bdno">Plus tard</button></div>', () => {
+      $('#bdno').onclick = closeSheet;
+      $('#bdok').onclick = async () => {
+        const v = $('#bd2').value;
+        if (!v) return toast('Choisissez une date.', 'ko');
+        const r = await db.setBirthday(c.id, v);
+        if (!r.ok) return toast(r.error || 'Date refusée.', 'ko');
+        closeSheet();
+        toast('C\'est noté. Rendez-vous le ' + r.client.birthday + '.', 'ok');
+        renderClient();
+      };
+      $('#bd2').focus();
+    });
+  }
+
   async function renderClient() {
     stopScan();
     CL.client = await db.session();
@@ -1330,7 +1384,12 @@ window.CARTE_CONFIG = {
         claimed.dix_ml ? { l: 'Reçu', o: 1 } : s >= 6 ? { l: 'À retirer', g: 1 } : { l: 'Dans ' + (6 - s) })
       + line(I.bottle, '−25 % sur un grand format', 'Au 12ᵉ tampon',
         claimed.grand_format ? { l: 'Reçu', o: 1 } : s >= 12 ? { l: 'À utiliser', g: 1 } : { l: 'Dans ' + (12 - s) })
-      + line(I.cake, '−10 % le jour de votre anniversaire', c.birthday ? 'Le ' + esc(c.birthday) + ' · sur présentation de la carte' : 'Dites-nous votre date en boutique', null)
+      + (c.birthday
+        ? line(I.cake, '−10 % le jour de votre anniversaire', 'Le ' + esc(c.birthday) + ' · sur présentation de la carte', null)
+        : '<button class="rw click" id="setbd"><div class="ic">' + I.cake + '</div>'
+          + '<div class="t"><b>−10 % le jour de votre anniversaire</b>'
+          + '<span>Ajoutez votre date de naissance pour en profiter</span></div>'
+          + '<span class="tag g">À remplir</span></button>')
       + line(I.heart, '−10 % pour chaque parrainage', 'Quand la personne que vous présentez achète', null)
       + '<button class="rw click" id="replay"><div class="ic">' + I.info + '</div>'
       + '<div class="t"><b>Revoir le guide</b><span>Comment marche la carte, en quatre écrans</span></div></button>'
@@ -1346,6 +1405,7 @@ window.CARTE_CONFIG = {
       + 'Les tampons n\'expirent pas. La carte est nominative et ne se cumule pas avec une autre carte.'
       + '</p></div></div>';
     $('#replay').onclick = () => { CL.tab = 'carte'; renderClient().then(() => startTour('client')); };
+    if ($('#setbd')) $('#setbd').onclick = () => demanderAnniversaire(c);
   }
 
   function clientBoutique() {
@@ -1404,7 +1464,10 @@ window.CARTE_CONFIG = {
         + '<label for="ln">Nom</label><input id="ln" autocomplete="family-name">'
         + '<label for="ph">Téléphone</label><input id="ph" type="tel" autocomplete="tel" inputmode="tel" placeholder="06 12 34 56 78">'
         + '<label for="em">E-mail <span style="color:var(--ink3)">(pour retrouver votre carte)</span></label>'
-        + '<input id="em" type="email" autocomplete="email" inputmode="email">';
+        + '<input id="em" type="email" autocomplete="email" inputmode="email">'
+        + '<label for="bd">Date de naissance <span style="color:var(--ink3)">(pour vos −10 % le jour J)</span></label>'
+        + '<input id="bd" type="date" autocomplete="bday">'
+        + '<p class="hint" style="margin:6px 0 0">On ne garde que le jour et le mois.</p>';
       $('#go').innerHTML = 'Créer ma carte';
       $('#swap').textContent = "J'ai déjà une carte";
     }
@@ -1432,7 +1495,8 @@ window.CARTE_CONFIG = {
       } else {
         const r = await db.signUp({
           firstName: $('#fn').value.trim(), lastName: $('#ln').value.trim(),
-          phone: $('#ph').value.trim(), email: $('#em').value.trim()
+          phone: $('#ph').value.trim(), email: $('#em').value.trim(),
+          birthday: ($('#bd') ? $('#bd').value : '')
         });
         if (!r.ok) return toast(r.error, 'ko');
         toast('Votre carte est créée.', 'ok');
@@ -1640,13 +1704,15 @@ window.CARTE_CONFIG = {
       + '<label for="nfn">Prénom</label><input id="nfn" autocomplete="given-name">'
       + '<label for="nln">Nom <span style="color:var(--ink3)">(facultatif)</span></label><input id="nln">'
       + '<label for="nem">E-mail <span style="color:var(--ink3)">(facultatif, pour les relances)</span></label><input id="nem" type="email" inputmode="email">'
+      + '<label for="nbd">Date de naissance <span style="color:var(--ink3)">(pour les −10 % anniversaire)</span></label><input id="nbd" type="date">'
       + '<div class="btns two mt" style="margin:14px 0 0"><button class="btn car" id="ok">Créer la carte</button>'
       + '<button class="btn ghost" id="no">Annuler</button></div>', () => {
       $('#no').onclick = closeSheet;
       $('#ok').onclick = async () => {
         const r = await db.createFromShop({
           phone: $('#nph').value.trim(), firstName: $('#nfn').value.trim(),
-          lastName: $('#nln').value.trim(), email: $('#nem').value.trim()
+          lastName: $('#nln').value.trim(), email: $('#nem').value.trim(),
+          birthday: ($('#nbd') ? $('#nbd').value : '')
         });
         if (!r.ok) return toast(r.error, 'ko');
         closeSheet();

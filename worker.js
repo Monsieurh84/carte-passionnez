@@ -159,6 +159,25 @@ async function findShopifyCustomer(env, email, phone) {
   return id ? Number(String(id).split('/').pop()) : null;
 }
 
+/* La date de naissance : on ne retient que le jour et le mois.
+   L'année n'est ni demandée ni conservée. */
+function normBirthday(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  let d, m;
+  let k = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);          // 1990-01-14
+  if (k) { m = +k[2]; d = +k[3]; }
+  else {
+    k = s.match(/^(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.]\d{2,4})?$/); // 14/01
+    if (!k) return null;
+    d = +k[1]; m = +k[2];
+  }
+  const jours = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (!(m >= 1 && m <= 12)) return null;
+  if (!(d >= 1 && d <= jours[m - 1])) return null;
+  return String(d).padStart(2, '0') + '/' + String(m).padStart(2, '0');
+}
+
 /* ---------- Accès à la base --------------------------------------------- */
 
 const SEL = 'SELECT * FROM clients WHERE ';
@@ -174,15 +193,15 @@ async function nextCardNo(db) {
   return 'LP-' + String(row.value).padStart(5, '0');
 }
 
-async function createClient(db, { phone, firstName, lastName, email, shopifyId, source }) {
+async function createClient(db, { phone, firstName, lastName, email, shopifyId, source, birthday }) {
   const id = uid();
   const cardNo = await nextCardNo(db);
   await db.prepare(
     `INSERT INTO clients (id, card_no, first_name, last_name, phone, email,
-                          shopify_customer_id, source)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+                          shopify_customer_id, source, birthday)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(id, cardNo, firstName || '', lastName || '', phone, email || null,
-          shopifyId || null, source || 'boutique')
+          shopifyId || null, source || 'boutique', birthday || null)
     .run();
   return byId(db, id);
 }
@@ -253,6 +272,7 @@ const routes = {
     const c = await createClient(db, {
       phone, firstName: body.firstName, lastName: body.lastName,
       email: body.email, shopifyId, source: 'boutique',
+      birthday: normBirthday(body.birthday),
     });
     await mirror(env, c);
     return json(env, { ok: true, client: await pub(env, c) });
@@ -362,10 +382,18 @@ const routes = {
       `SELECT m.*, c.card_no, c.first_name, c.last_name, c.phone, c.stamps
          FROM movements m JOIN clients c ON c.id = m.client_id
         WHERE m.at >= date('now') ORDER BY m.at DESC LIMIT 100`).all();
+    const jour = new Date();
+    const jm = String(jour.getDate()).padStart(2, '0') + '/'
+             + String(jour.getMonth() + 1).padStart(2, '0');
+    const anniv = await db.prepare(
+      'SELECT card_no, first_name, last_name, phone FROM clients WHERE birthday = ? LIMIT 50')
+      .bind(jm).all();
     return json(env, { ok: true, movements: results.map((m) => ({
       id: m.id, delta: m.delta, source: m.source, ref: m.ref, amount: m.amount, at: m.at,
       client: { cardNo: m.card_no, firstName: m.first_name, lastName: m.last_name,
                 phone: m.phone, stamps: m.stamps },
+    })), anniversaires: (anniv.results || []).map((c) => ({
+      cardNo: c.card_no, firstName: c.first_name, lastName: c.last_name, phone: c.phone,
     })) });
   },
 
@@ -389,6 +417,7 @@ const routes = {
     const shopifyId = await findShopifyCustomer(env, email, phone);
     const c = await createClient(db, {
       phone, firstName, lastName, email, shopifyId, source: 'app',
+      birthday: normBirthday(body.birthday),
     });
     await mirror(env, c);
     return json(env, { ok: true, client: await pub(env, c) });
@@ -405,6 +434,32 @@ const routes = {
     return json(env, { ok: true, client: await pub(env, c) });
   },
 
+
+  // Renseigner la date de naissance après coup : par le client (jeton de
+  // carte) ou par la console. Le client ne peut la poser qu'une fois.
+  async 'client/birthday'(env, body, req, db) {
+    const bd = normBirthday(body.birthday);
+    if (!bd) return fail(env, 'Date invalide. Attendu : jour et mois.');
+    let c = null;
+    let parLaBoutique = false;
+    const cardNo = await checkCard(env, req);
+    if (cardNo) {
+      c = await byCard(db, cardNo);
+    } else if (await checkBoutique(env, req)) {
+      c = await byId(db, String(body.clientId || ''));
+      parLaBoutique = true;
+    } else {
+      return fail(env, 'Carte non authentifiée.', 401);
+    }
+    if (!c) return fail(env, 'Carte inconnue.', 404);
+    if (c.birthday && !parLaBoutique) {
+      return fail(env, 'Votre date est déjà enregistrée. La boutique peut la corriger.');
+    }
+    await db.prepare(
+      "UPDATE clients SET birthday = ?, updated_at = datetime('now') WHERE id = ?")
+      .bind(bd, c.id).run();
+    return json(env, { ok: true, client: await pub(env, await byId(db, c.id)) });
+  },
 
   // Ouvre la carte à partir du jeton personnel (QR, ou lien reçu par e-mail).
   async 'client/open'(env, body, req, db) {

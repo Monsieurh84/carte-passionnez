@@ -186,6 +186,9 @@ function hook(order, secret = 'crochet-de-test') {
   r = await call('/api/client/open', { token: self.token });
   check('la carte créée par le client s\'ouvre', r.body.ok === true && r.body.client.cardNo === self.cardNo);
 
+  r = await call('/api/client/movements', { clientId: c.id, limit: 5 }, B);
+  check('la console lit aussi l\'historique', r.body.ok === true && (r.body.movements || []).length > 0);
+
   /* 9. Divers */
   r = await call('/api/route/inconnue', {}, B);
   check('route inconnue renvoie 404', r.status === 404);

@@ -14,6 +14,8 @@
    Liaison : DB → la base D1 « carte-passionnez »
    =========================================================================== */
 
+import APP from './app.html';           // l'application, en un seul fichier
+
 const RULES = {
   stampsPerCard: 12,
   giftAt: [6, 12],
@@ -416,10 +418,13 @@ const routes = {
     return json(env, { ok: true, client: await pub(env, c) });
   },
 
+  // Historique : lisible par le client (jeton de carte) ou par la console.
   async 'client/movements'(env, body, req, db) {
+    let c = null;
     const cardNo = await checkCard(env, req);
-    if (!cardNo) return fail(env, 'Carte non authentifiée.', 401);
-    const c = await byCard(db, cardNo);
+    if (cardNo) c = await byCard(db, cardNo);
+    else if (await checkBoutique(env, req)) c = await byId(db, String(body.clientId || ''));
+    else return fail(env, 'Carte non authentifiée.', 401);
     if (!c) return fail(env, 'Carte inconnue.', 404);
     const { results } = await db.prepare(
       'SELECT * FROM movements WHERE client_id = ? ORDER BY at DESC LIMIT ?')
@@ -506,6 +511,18 @@ export default {
     if (path === 'api/shopify/order-paid' && req.method === 'POST') {
       try { return await orderPaid(env, env.DB, req); }
       catch (e) { return new Response('erreur: ' + e.message, { status: 500 }); }
+    }
+
+    // L'application elle-même, servie par le serveur : une seule origine.
+    if ((path === '' || path === 'index.html') && (req.method === 'GET' || req.method === 'HEAD')) {
+      return new Response(req.method === 'HEAD' ? null : APP, {
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'public, max-age=300',
+          'x-content-type-options': 'nosniff',
+          'referrer-policy': 'strict-origin-when-cross-origin',
+        },
+      });
     }
 
     if (path === 'api/sante') {

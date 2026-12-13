@@ -165,6 +165,27 @@ function hook(order, secret = 'crochet-de-test') {
   check('journée listée', (r.body.movements || []).length > 5);
   check('la journée porte les noms', !!(r.body.movements[0].client || {}).cardNo);
 
+  /* 8 bis. Carte créée par le client, et carte retrouvée */
+  r = await call('/api/client/signup', { phone: '07 77 11 22 33', firstName: 'Nadia', lastName: 'Bel', email: 'nadia@example.com' });
+  check('le client crée sa carte sans jeton', r.body.ok === true, JSON.stringify(r.body).slice(0, 120));
+  const self = r.body.client;
+  check('carte créée avec la source « app »', self && self.source === 'app');
+  r = await call('/api/client/signup', { phone: '0777112233', firstName: 'Nadia' });
+  check('deuxième carte au même numéro refusée', r.status === 409 && r.body.needsRecover === true);
+  r = await call('/api/client/signup', { phone: '07 77 11 22 44', firstName: 'A' });
+  check('prénom trop court refusé', r.body.ok === false);
+  r = await call('/api/client/signup', { phone: 'xxx', firstName: 'Nadia' });
+  check('téléphone invalide refusé', r.body.ok === false);
+
+  r = await call('/api/client/recover', { cardNo: self.cardNo, phone: '07 77 11 22 33' });
+  check('carte retrouvée avec carte + téléphone', r.body.ok === true && r.body.client.token === self.token);
+  r = await call('/api/client/recover', { cardNo: self.cardNo, phone: '06 00 00 00 00' });
+  check('mauvais téléphone refusé', r.status === 404);
+  r = await call('/api/client/recover', { cardNo: 'LP-99999', phone: '07 77 11 22 33' });
+  check('numéro de carte inconnu refusé', r.status === 404);
+  r = await call('/api/client/open', { token: self.token });
+  check('la carte créée par le client s\'ouvre', r.body.ok === true && r.body.client.cardNo === self.cardNo);
+
   /* 9. Divers */
   r = await call('/api/route/inconnue', {}, B);
   check('route inconnue renvoie 404', r.status === 404);

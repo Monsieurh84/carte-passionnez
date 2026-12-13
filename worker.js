@@ -369,6 +369,41 @@ const routes = {
 
   /* --- espace client --- */
 
+  // Création de carte par le client lui-même (QR du site ou de la boutique).
+  async 'client/signup'(env, body, req, db) {
+    await new Promise((r) => setTimeout(r, 200));
+    const phone = normPhone(body.phone);
+    if (!phone) return fail(env, 'Numéro de téléphone invalide.');
+    const firstName = String(body.firstName || '').trim().slice(0, 60);
+    if (firstName.length < 2) return fail(env, 'Indiquez votre prénom.');
+    const lastName = String(body.lastName || '').trim().slice(0, 60);
+    const email = String(body.email || '').trim().slice(0, 120) || null;
+
+    const exist = await byPhone(db, phone);
+    if (exist) {
+      return json(env, { ok: false, needsRecover: true,
+        error: 'Une carte existe déjà avec ce numéro. Retrouvez-la avec votre numéro de carte.' }, 409);
+    }
+    const shopifyId = await findShopifyCustomer(env, email, phone);
+    const c = await createClient(db, {
+      phone, firstName, lastName, email, shopifyId, source: 'app',
+    });
+    await mirror(env, c);
+    return json(env, { ok: true, client: await pub(env, c) });
+  },
+
+  // Retrouver sa carte : numéro de carte + numéro de téléphone.
+  async 'client/recover'(env, body, req, db) {
+    await new Promise((r) => setTimeout(r, 400));      // freine les essais en série
+    const cardNo = String(body.cardNo || '').trim().toUpperCase();
+    const phone = normPhone(body.phone);
+    if (!cardNo || !phone) return fail(env, 'Numéro de carte et téléphone demandés.');
+    const c = await byCard(db, cardNo);
+    if (!c || c.phone !== phone) return fail(env, 'Carte introuvable avec ces informations.', 404);
+    return json(env, { ok: true, client: await pub(env, c) });
+  },
+
+
   // Ouvre la carte à partir du jeton personnel (QR, ou lien reçu par e-mail).
   async 'client/open'(env, body, req, db) {
     const tok = String(body.token || '');

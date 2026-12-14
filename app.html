@@ -599,7 +599,7 @@ window.CARTE_CONFIG = {
     minAmount: 50,           // montant minimum d'un achat pour un tampon, en €
     gifts: {
       6: { key: 'dix_ml', label: 'Un 10 ml offert', short: 'votre 10 ml offert', hint: 'au 6ᵉ achat' },
-      12: { key: 'grand_format', label: '−25 % sur un grand format', short: 'vos −25 %', hint: 'au 12ᵉ achat' }
+      12: { key: 'grand_format', label: '−20 % sur un grand format', short: 'vos −20 %', hint: 'au 12ᵉ achat' }
     },
     // Avantages hors tampons, accordés en boutique.
     extras: [
@@ -1382,7 +1382,7 @@ window.CARTE_CONFIG = {
       + '<div class="sec">'
       + line(I.vial, 'Un 10 ml offert', 'Au 6ᵉ tampon',
         claimed.dix_ml ? { l: 'Reçu', o: 1 } : s >= 6 ? { l: 'À retirer', g: 1 } : { l: 'Dans ' + (6 - s) })
-      + line(I.bottle, '−25 % sur un grand format', 'Au 12ᵉ tampon',
+      + line(I.bottle, '−20 % sur un grand format', 'Au 12ᵉ tampon',
         claimed.grand_format ? { l: 'Reçu', o: 1 } : s >= 12 ? { l: 'À utiliser', g: 1 } : { l: 'Dans ' + (12 - s) })
       + (c.birthday
         ? line(I.cake, '−10 % le jour de votre anniversaire', 'Le ' + esc(c.birthday) + ' · sur présentation de la carte', null)
@@ -1397,7 +1397,7 @@ window.CARTE_CONFIG = {
       + '<div class="box" style="margin:0"><p style="font-size:14px;color:var(--ink2);line-height:1.6">'
       + '<b style="color:var(--ink);font-weight:500">Un tampon par achat</b> de ' + RULES.minAmount + ' € ou plus, en boutique comme sur le site.<br><br>'
       + '<b style="color:var(--ink);font-weight:500">Au 6ᵉ tampon</b>, un 10 ml vous est offert.<br><br>'
-      + '<b style="color:var(--ink);font-weight:500">Au 12ᵉ tampon</b>, −25 % sur un grand format, '
+      + '<b style="color:var(--ink);font-weight:500">Au 12ᵉ tampon</b>, −20 % sur un grand format, '
       + 'et une nouvelle carte repart à zéro.<br><br>'
       + '<b style="color:var(--ink);font-weight:500">−10 %</b> le jour de votre anniversaire, et <b style="color:var(--ink);font-weight:500">−10 %</b> '
       + 'pour chaque personne que vous nous présentez.<br><br>'
@@ -1636,7 +1636,7 @@ window.CARTE_CONFIG = {
       + '<div class="btns two"><button class="btn car" id="add"' + (c.stamps >= RULES.stampsPerCard ? ' disabled' : '') + '>' + I.plus + ' Un tampon</button>'
       + '<button class="btn ghost" id="rem"' + (c.stamps < 1 ? ' disabled' : '') + '>' + I.minus + ' Retirer</button></div>'
       + (due.length ? '<div class="btns mt">' + due.map(g =>
-        '<button class="btn" data-gift="' + esc(g.key) + '">' + I.gift + ' Cadeau remis : ' + esc(g.key === 'dix_ml' ? '10 ml offert' : 'remise 25 % grand format') + '</button>').join('') + '</div>' : '')
+        '<button class="btn" data-gift="' + esc(g.key) + '">' + I.gift + ' Cadeau remis : ' + esc(g.key === 'dix_ml' ? '10 ml offert' : 'remise 20 % grand format') + '</button>').join('') + '</div>' : '')
       + '<div class="sec"><h4>Derniers mouvements</h4>'
       + (moves.length ? moves.map(m => '<div class="rw"><div class="ic">'
         + (m.source === 'web' ? I.web : m.source === 'cadeau' ? I.gift : I.shop) + '</div>'
